@@ -48,6 +48,11 @@ def create_app(test_config: dict | None = None) -> Flask:
     return app
 
 
+app = create_app()
+
 if __name__ == "__main__":
-    application = create_app()
-    application.run(host=config.HOST, port=config.PORT, debug=config.DEBUG)
+    app.run(
+        host=config.HOST,
+        port=config.PORT,
+        debug=config.DEBUG
+    )
