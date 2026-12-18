@@ -1,0 +1,145 @@
+{% extends "base.html" %}
+{% block title %}Reports &amp; CSV Export | HE-04 Remote Patient Monitoring{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div>
+    <h1 class="h3 fw-bold mb-1">Monitoring Reports &amp; CSV Exports</h1>
+    <div class="text-muted small">
+      Patient cohort summaries, explainable risk assessment logs, alert history reports, and downloadable CSV datasets.
+    </div>
+  </div>
+  <div class="d-flex flex-wrap gap-2">
+    <form method="POST" action="{{ url_for('dashboard.generate_report_route') }}">
+      <button type="submit" class="btn btn-primary btn-sm">
+        <i class="bi bi-file-earmark-plus me-1"></i>Save Markdown Report
+      </button>
+    </form>
+    <a href="{{ url_for('exports.export_all_vitals_csv') }}" class="btn btn-outline-success btn-sm">
+      <i class="bi bi-filetype-csv me-1"></i>Vitals CSV
+    </a>
+    <a href="{{ url_for('exports.export_assessments_csv') }}" class="btn btn-outline-success btn-sm">
+      <i class="bi bi-filetype-csv me-1"></i>Assessments CSV
+    </a>
+    <a href="{{ url_for('exports.export_alerts_csv') }}" class="btn btn-outline-success btn-sm">
+      <i class="bi bi-filetype-csv me-1"></i>Alerts CSV
+    </a>
+  </div>
+</div>
+
+<!-- Saved Report Files & Cohort Summary -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-8">
+    <div class="rpm-card p-3 h-100">
+      <h2 class="h6 fw-bold mb-3">Patient Monitoring Summary</h2>
+      <div class="table-responsive">
+        <table class="table table-sm align-middle mb-0">
+          <thead class="table-light small">
+            <tr>
+              <th>Patient</th>
+              <th>Scenario</th>
+              <th class="text-end">Latest Score</th>
+              <th>Priority</th>
+              <th class="text-end">Report &amp; CSV</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for item in patients %}
+              {% set p = item.patient %}
+              {% set a = item.latest_assessment %}
+              {% set prio = a.priority_level if a else 'Low' %}
+              <tr>
+                <td>
+                  <span class="fw-semibold">{{ p.patient_code }}</span> &bull; {{ p.full_name }}
+                </td>
+                <td><span class="badge bg-light text-dark border">{{ p.scenario_tag }}</span></td>
+                <td class="text-end tabular-nums fw-semibold">{{ "%.2f"|format(a.risk_score) if a else "0.00" }}</td>
+                <td>
+                  <span class="badge {% if prio == 'High' %}badge-priority-high{% elif prio == 'Medium' %}badge-priority-medium{% else %}badge-priority-low{% endif %}">
+                    {{ prio|upper }}
+                  </span>
+                </td>
+                <td class="text-end text-nowrap">
+                  <a href="{{ url_for('patients.patient_report_view', patient_id=p.id) }}" class="btn btn-sm btn-outline-primary">
+                    Report
+                  </a>
+                  <a href="{{ url_for('exports.export_patient_vitals_csv', patient_id=p.id) }}" class="btn btn-sm btn-outline-success">
+                    CSV
+                  </a>
+                </td>
+              </tr>
+            {% else %}
+              <tr><td colspan="5" class="text-center text-muted py-3">No patients in database.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-lg-4">
+    <div class="rpm-card p-3 h-100">
+      <h2 class="h6 fw-bold mb-3">Saved Reports Directory (<code>reports/</code>)</h2>
+      {% if saved_reports %}
+        <ul class="list-group list-group-flush small">
+          {% for name in saved_reports %}
+            <li class="list-group-item d-flex justify-content-between align-items-center px-0">
+              <span><i class="bi bi-file-earmark-text me-1 text-primary"></i>{{ name }}</span>
+              <span class="badge bg-light text-dark border">Saved</span>
+            </li>
+          {% endfor %}
+        </ul>
+      {% else %}
+        <p class="small text-muted mb-0">
+          No report snapshots saved yet. Click <strong>Save Markdown Report</strong> above to generate <code>reports/monitoring_summary_report.md</code>.
+        </p>
+      {% endif %}
+    </div>
+  </div>
+</div>
+
+<!-- Recent Risk Assessments Report -->
+<div class="rpm-card mb-4">
+  <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
+    <h2 class="h6 fw-bold mb-0">Recent Multi-Parameter Risk Assessments Report (Latest 50)</h2>
+    <span class="badge badge-simulated">SIMULATED DATA</span>
+  </div>
+  <div class="table-responsive" style="max-height: 360px; overflow-y: auto;">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light small">
+        <tr>
+          <th>Assessed At</th>
+          <th>Patient</th>
+          <th class="text-end">Score</th>
+          <th>Priority</th>
+          <th>Contributing Params &amp; Patterns</th>
+          <th>Explanation</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for r in assessments %}
+          <tr>
+            <td class="small tabular-nums text-nowrap">{{ r.assessed_at }}</td>
+            <td class="small fw-semibold">{{ r.patient_code }}</td>
+            <td class="text-end fw-bold tabular-nums">{{ "%.2f"|format(r.risk_score) }}</td>
+            <td>
+              <span class="badge {% if r.priority_level == 'High' %}badge-priority-high{% elif r.priority_level == 'Medium' %}badge-priority-medium{% else %}badge-priority-low{% endif %}">
+                {{ r.priority_level|upper }}
+              </span>
+            </td>
+            <td class="small">
+              {{ r.abnormal_params|join(', ') or 'none' }}
+              {% if r.pattern_flags %}
+                <div class="text-danger">{{ r.pattern_flags|join(', ') }}</div>
+              {% endif %}
+            </td>
+            <td class="small text-muted">{{ r.explanation }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="6" class="text-center text-muted py-3">No risk assessments recorded yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

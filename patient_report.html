@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Patient Report {{ report.patient.patient_code }} | HE-04{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-4 no-print">
+  <div>
+    <h1 class="h3 fw-bold mb-1">Patient Monitoring Report: {{ report.patient.full_name }}</h1>
+    <div class="text-muted small">Generated at {{ report.generated_at }} &bull; Simulated Educational Data</div>
+  </div>
+  <div class="d-flex gap-2">
+    <a href="{{ url_for('patients.patient_detail_view', patient_id=report.patient.id) }}" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-arrow-left me-1"></i>Back to Monitor
+    </a>
+    <a href="{{ url_for('exports.export_patient_vitals_csv', patient_id=report.patient.id) }}" class="btn btn-outline-success btn-sm">
+      <i class="bi bi-download me-1"></i>Download CSV
+    </a>
+    <button type="button" onclick="window.print()" class="btn btn-primary btn-sm">
+      <i class="bi bi-printer me-1"></i>Print Report
+    </button>
+  </div>
+</div>
+
+<div class="rpm-card p-4 mb-4">
+  <div class="d-flex justify-content-between align-items-start border-bottom pb-3 mb-3">
+    <div>
+      <h2 class="h5 fw-bold mb-1">{{ report.patient.full_name }} ({{ report.patient.patient_code }})</h2>
+      <div class="small text-muted">
+        Age {{ report.patient.age }} &bull; {{ report.patient.gender }} &bull;
+        Ward {{ report.patient.ward }} / Bed {{ report.patient.bed_number }} &bull;
+        Scenario: {{ report.patient.scenario_tag }}
+      </div>
+    </div>
+    <span class="badge badge-simulated">SIMULATED RECORD</span>
+  </div>
+
+  {% if report.latest_assessment %}
+    <div class="alert {% if report.latest_assessment.priority_level == 'High' %}alert-danger{% elif report.latest_assessment.priority_level == 'Medium' %}alert-warning{% else %}alert-success{% endif %}">
+      <strong>Latest Priority: {{ report.latest_assessment.priority_level|upper }} PRIORITY</strong>
+      (Prototype Score: {{ "%.2f"|format(report.latest_assessment.risk_score) }})<br />
+      <span class="small">{{ report.latest_assessment.explanation }}</span>
+    </div>
+  {% endif %}
+
+  <h3 class="h6 fw-bold mt-4 mb-2">Vital Signs Summary Statistics (Pandas Analysis, {{ report.readings_count }} Readings)</h3>
+  <div class="table-responsive mb-4">
+    <table class="table table-bordered table-sm align-middle">
+      <thead class="table-light small">
+        <tr>
+          <th>Vital Sign</th>
+          <th>Prototype Normal Band</th>
+          <th class="text-end">Min</th>
+          <th class="text-end">Average</th>
+          <th class="text-end">Max</th>
+          <th class="text-end">Latest</th>
+        </tr>
+      </thead>
+      <tbody class="tabular-nums">
+        {% for row in report.vital_stats %}
+          <tr>
+            <td class="fw-semibold">{{ row.label }} ({{ row.unit }})</td>
+            <td class="small text-muted">{{ row.normal_band }}</td>
+            <td class="text-end">{{ row.min if row.min is not none else '--' }}</td>
+            <td class="text-end">{{ row.avg if row.avg is not none else '--' }}</td>
+            <td class="text-end">{{ row.max if row.max is not none else '--' }}</td>
+            <td class="text-end fw-bold">{{ row.latest if row.latest is not none else '--' }}</td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <h3 class="h6 fw-bold mb-2">Alert History Summary</h3>
+  <div class="table-responsive">
+    <table class="table table-sm align-middle mb-0">
+      <thead class="table-light small">
+        <tr>
+          <th>Timestamp</th>
+          <th>Severity</th>
+          <th>Status</th>
+          <th>Message</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for al in report.alert_history %}
+          <tr>
+            <td class="small tabular-nums">{{ al.created_at }}</td>
+            <td>{{ al.severity }}</td>
+            <td>{{ al.status }}</td>
+            <td class="small">{{ al.title }} — {{ al.suppression_reason or al.message }}</td>
+          </tr>
+        {% else %}
+          <tr><td colspan="4" class="text-center text-muted py-3">No alerts recorded.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

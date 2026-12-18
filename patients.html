@@ -1,0 +1,126 @@
+{% extends "base.html" %}
+{% block title %}Patients | HE-04 Remote Patient Monitoring{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div>
+    <h1 class="h3 fw-bold mb-1">Simulated Patient Directory</h1>
+    <div class="text-muted small">Search, filter by scenario or risk priority, and inspect vital trajectories.</div>
+  </div>
+  <a href="{{ url_for('patients.register_patient_view') }}" class="btn btn-primary">
+    <i class="bi bi-person-plus me-1"></i>Register Patient
+  </a>
+</div>
+
+<div class="rpm-card p-3 mb-4">
+  <form method="GET" action="{{ url_for('patients.list_patients_view') }}" class="row g-2 align-items-end">
+    <div class="col-md-4">
+      <label class="form-label small fw-semibold">Search (ID, Name, Ward)</label>
+      <input type="text" name="q" value="{{ search }}" class="form-control" placeholder="e.g. SIM-PAT-006 or Lakshmi" />
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold">Scenario</label>
+      <select name="scenario" class="form-select">
+        <option value="">All Scenarios</option>
+        <option value="normal" {% if scenario == 'normal' %}selected{% endif %}>Normal Baseline</option>
+        <option value="temporary_variation" {% if scenario == 'temporary_variation' %}selected{% endif %}>Temporary Variation</option>
+        <option value="gradual_deterioration" {% if scenario == 'gradual_deterioration' %}selected{% endif %}>Gradual Deterioration</option>
+        <option value="multi_abnormal" {% if scenario == 'multi_abnormal' %}selected{% endif %}>Multiple Abnormal</option>
+        <option value="recovery" {% if scenario == 'recovery' %}selected{% endif %}>Recovery Trend</option>
+        <option value="manual_entry" {% if scenario == 'manual_entry' %}selected{% endif %}>Manual Entry</option>
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold">Risk Priority</label>
+      <select name="priority" class="form-select">
+        <option value="">All Priorities</option>
+        <option value="High" {% if priority == 'High' %}selected{% endif %}>High Priority</option>
+        <option value="Medium" {% if priority == 'Medium' %}selected{% endif %}>Medium Priority</option>
+        <option value="Low" {% if priority == 'Low' %}selected{% endif %}>Low Priority</option>
+      </select>
+    </div>
+    <div class="col-md-2 d-flex gap-2">
+      <button type="submit" class="btn btn-primary w-100">Filter</button>
+      <a href="{{ url_for('patients.list_patients_view') }}" class="btn btn-outline-secondary">Reset</a>
+    </div>
+  </form>
+</div>
+
+<div class="rpm-card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light small text-uppercase text-muted">
+        <tr>
+          <th>Patient Code</th>
+          <th>Name &amp; Demographics</th>
+          <th>Ward / Bed</th>
+          <th>Scenario Tag</th>
+          <th>Latest Vitals</th>
+          <th class="text-end">Risk Score</th>
+          <th>Priority</th>
+          <th class="text-end">Actions</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for item in patients %}
+          {% set p = item.patient %}
+          {% set r = item.latest_reading %}
+          {% set a = item.latest_assessment %}
+          {% set prio = a.priority_level if a else 'Low' %}
+          <tr>
+            <td class="fw-semibold">
+              {{ p.patient_code }}
+              <div><span class="badge badge-simulated">SIMULATED</span></div>
+            </td>
+            <td>
+              <a href="{{ url_for('patients.patient_detail_view', patient_id=p.id) }}" class="fw-semibold text-decoration-none">
+                {{ p.full_name }}
+              </a>
+              <div class="small text-muted">{{ p.age }} yrs &bull; {{ p.gender }}</div>
+            </td>
+            <td>{{ p.ward }} / {{ p.bed_number }}</td>
+            <td><span class="badge bg-light text-dark border">{{ p.scenario_tag }}</span></td>
+            <td class="small tabular-nums">
+              {% if r %}
+                HR {{ "%.0f"|format(r.heart_rate) }} &bull;
+                SpO2 {{ "%.1f"|format(r.spo2) }}% &bull;
+                BP {{ "%.0f"|format(r.systolic_bp) }}/{{ "%.0f"|format(r.diastolic_bp) }} &bull;
+                T {{ "%.1f"|format(r.temperature) }}°C &bull;
+                RR {{ "%.0f"|format(r.respiratory_rate) }}
+              {% else %}
+                <span class="text-muted">No readings</span>
+              {% endif %}
+            </td>
+            <td class="text-end fw-bold tabular-nums">
+              {{ "%.2f"|format(a.risk_score) if a else "0.00" }}
+            </td>
+            <td>
+              {% if prio == 'High' %}
+                <span class="badge badge-priority-high">HIGH PRIORITY</span>
+              {% elif prio == 'Medium' %}
+                <span class="badge badge-priority-medium">MEDIUM PRIORITY</span>
+              {% else %}
+                <span class="badge badge-priority-low">LOW PRIORITY</span>
+              {% endif %}
+            </td>
+            <td class="text-end text-nowrap">
+              <a href="{{ url_for('patients.patient_detail_view', patient_id=p.id) }}" class="btn btn-sm btn-primary">
+                Monitor
+              </a>
+              <a href="{{ url_for('patients.patient_report_view', patient_id=p.id) }}" class="btn btn-sm btn-outline-secondary">
+                Report
+              </a>
+            </td>
+          </tr>
+        {% else %}
+          <tr>
+            <td colspan="8" class="text-center text-muted py-4">
+              No matching simulated patients found.
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

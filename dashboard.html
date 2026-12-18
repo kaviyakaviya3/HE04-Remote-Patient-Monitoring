@@ -1,0 +1,322 @@
+{% extends "base.html" %}
+{% block title %}Dashboard | HE-04 Remote Patient Monitoring{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div>
+    <h1 class="h3 fw-bold mb-1">Remote Patient Monitoring Dashboard</h1>
+    <div class="text-muted small">
+      Multi-parameter trend &amp; early warning overview &bull; Last synced:
+      <span id="last-sync-time" class="fw-semibold tabular-nums">Just now</span>
+    </div>
+  </div>
+  <div class="d-flex flex-wrap align-items-center gap-2">
+    <div class="form-check form-switch me-2">
+      <input class="form-check-input" type="checkbox" id="autoRefreshToggle" checked />
+      <label class="form-check-label small" for="autoRefreshToggle">Live Auto-Refresh (15s)</label>
+    </div>
+    <button type="button" id="manualRefreshBtn" class="btn btn-outline-secondary btn-sm">
+      <i class="bi bi-arrow-clockwise me-1"></i>Refresh
+    </button>
+    <a href="{{ url_for('patients.register_patient_view') }}" class="btn btn-primary btn-sm">
+      <i class="bi bi-person-plus me-1"></i>Register Patient
+    </a>
+  </div>
+</div>
+
+{% if summary.total_patients == 0 %}
+<div class="rpm-card p-4 text-center mb-4">
+  <i class="bi bi-database-exclamation fs-1 text-primary d-block mb-2"></i>
+  <h2 class="h5 fw-bold">No Monitored Patients in Database</h2>
+  <p class="text-muted mb-3">
+    The SQLite database is currently empty. You can register a fictional patient manually or load the 12 simulated demo patients across 5 physiological scenarios.
+  </p>
+  <div class="d-flex justify-content-center gap-2">
+    <form action="{{ url_for('dashboard.seed_demo_route') }}" method="POST">
+      <input type="hidden" name="reset" value="0" />
+      <button type="submit" class="btn btn-primary">
+        <i class="bi bi-play-circle me-1"></i>Load 12 Simulated Demo Patients
+      </button>
+    </form>
+    <a href="{{ url_for('patients.register_patient_view') }}" class="btn btn-outline-primary">
+      Register Patient Manually
+    </a>
+  </div>
+</div>
+{% endif %}
+
+<!-- KPI Cards -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-xl-3">
+    <div class="rpm-kpi-card">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="text-muted small fw-semibold text-uppercase">Total Patients</div>
+          <div class="rpm-kpi-value text-dark mt-1" id="kpi-total">{{ summary.total_patients }}</div>
+        </div>
+        <span class="badge bg-primary bg-opacity-10 text-primary p-2 rounded-3">
+          <i class="bi bi-people-fill fs-5"></i>
+        </span>
+      </div>
+      <div class="small text-muted mt-2">Simulated educational cohort</div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="rpm-kpi-card">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="text-muted small fw-semibold text-uppercase">Low Priority (Normal)</div>
+          <div class="rpm-kpi-value text-success mt-1" id="kpi-low">{{ summary.normal_low_count }}</div>
+        </div>
+        <span class="badge bg-success bg-opacity-10 text-success p-2 rounded-3">
+          <i class="bi bi-heart-pulse-fill fs-5"></i>
+        </span>
+      </div>
+      <div class="small text-muted mt-2">Score &lt; 4.0 or dampened variation</div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="rpm-kpi-card">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="text-muted small fw-semibold text-uppercase">Medium Priority</div>
+          <div class="rpm-kpi-value text-warning mt-1" id="kpi-medium">{{ summary.medium_priority_count }}</div>
+        </div>
+        <span class="badge bg-warning bg-opacity-10 text-warning p-2 rounded-3">
+          <i class="bi bi-exclamation-circle-fill fs-5"></i>
+        </span>
+      </div>
+      <div class="small text-muted mt-2">Score 4.0 – 7.99 (Closer monitoring)</div>
+    </div>
+  </div>
+  <div class="col-6 col-xl-3">
+    <div class="rpm-kpi-card">
+      <div class="d-flex justify-content-between align-items-start">
+        <div>
+          <div class="text-muted small fw-semibold text-uppercase">High Priority</div>
+          <div class="rpm-kpi-value text-danger mt-1" id="kpi-high">{{ summary.high_priority_count }}</div>
+        </div>
+        <span class="badge bg-danger bg-opacity-10 text-danger p-2 rounded-3">
+          <i class="bi bi-exclamation-triangle-fill fs-5"></i>
+        </span>
+      </div>
+      <div class="small text-muted mt-2">Score &ge; 8.0 (Multi-parameter concern)</div>
+    </div>
+  </div>
+</div>
+
+<div class="row g-4">
+  <!-- Live Patient Monitoring Table -->
+  <div class="col-12 col-xxl-8">
+    <div class="rpm-card">
+      <div class="p-3 border-bottom d-flex flex-wrap justify-content-between align-items-center gap-2">
+        <div>
+          <h2 class="h6 fw-bold mb-0">Live Vital Signs &amp; Risk Priority Queue</h2>
+          <div class="small text-muted">Ordered by highest risk priority first</div>
+        </div>
+        <div class="d-flex flex-wrap gap-2">
+          <input
+            type="search"
+            id="dashboardSearchInput"
+            class="form-control form-control-sm"
+            style="width: 190px;"
+            placeholder="Search patient or ward..."
+          />
+          <select id="dashboardPriorityFilter" class="form-select form-select-sm" style="width: 140px;">
+            <option value="">All Priorities</option>
+            <option value="High">High Priority</option>
+            <option value="Medium">Medium Priority</option>
+            <option value="Low">Low Priority</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="table-responsive">
+        <table class="table table-hover align-middle mb-0" id="dashboardPatientsTable">
+          <thead class="table-light small text-uppercase text-muted">
+            <tr>
+              <th>Patient</th>
+              <th class="text-end">HR</th>
+              <th class="text-end">SpO2</th>
+              <th class="text-end">BP</th>
+              <th class="text-end">Temp</th>
+              <th class="text-end">RR</th>
+              <th class="text-end">Score</th>
+              <th>Priority &amp; Flags</th>
+              <th class="text-end">Actions</th>
+            </tr>
+          </thead>
+          <tbody id="dashboardPatientsBody">
+            {% for item in patients %}
+              {% set p = item.patient %}
+              {% set r = item.latest_reading %}
+              {% set a = item.latest_assessment %}
+              {% set prio = a.priority_level if a else 'Low' %}
+              <tr
+                data-search="{{ (p.patient_code ~ ' ' ~ p.full_name ~ ' ' ~ p.ward ~ ' ' ~ p.scenario_tag)|lower }}"
+                data-priority="{{ prio }}"
+              >
+                <td>
+                  <div class="fw-semibold">
+                    <a href="{{ url_for('patients.patient_detail_view', patient_id=p.id) }}" class="text-decoration-none">
+                      {{ p.full_name }}
+                    </a>
+                  </div>
+                  <div class="small text-muted">
+                    {{ p.patient_code }} &bull; {{ p.ward }} ({{ p.bed_number }})
+                    <span class="badge badge-simulated ms-1">SIM</span>
+                  </div>
+                </td>
+                {% if r %}
+                  <td class="text-end tabular-nums">{{ "%.0f"|format(r.heart_rate) }}</td>
+                  <td class="text-end tabular-nums">{{ "%.1f"|format(r.spo2) }}%</td>
+                  <td class="text-end tabular-nums">{{ "%.0f"|format(r.systolic_bp) }}/{{ "%.0f"|format(r.diastolic_bp) }}</td>
+                  <td class="text-end tabular-nums">{{ "%.1f"|format(r.temperature) }}°C</td>
+                  <td class="text-end tabular-nums">{{ "%.0f"|format(r.respiratory_rate) }}</td>
+                {% else %}
+                  <td colspan="5" class="text-center text-muted small">No readings yet</td>
+                {% endif %}
+                <td class="text-end fw-bold tabular-nums">
+                  {{ "%.2f"|format(a.risk_score) if a else "0.00" }}
+                </td>
+                <td>
+                  {% if prio == 'High' %}
+                    <span class="badge badge-priority-high">HIGH PRIORITY</span>
+                  {% elif prio == 'Medium' %}
+                    <span class="badge badge-priority-medium">MEDIUM PRIORITY</span>
+                  {% else %}
+                    <span class="badge badge-priority-low">LOW PRIORITY</span>
+                  {% endif %}
+                  {% if a and a.pattern_flags %}
+                    <div class="small text-muted mt-1" style="font-size: 0.72rem;">
+                      {{ a.pattern_flags|join(', ') }}
+                    </div>
+                  {% endif %}
+                </td>
+                <td class="text-end text-nowrap">
+                  <button
+                    type="button"
+                    class="btn btn-outline-primary btn-sm sim-next-btn"
+                    data-patient-id="{{ p.id }}"
+                    title="Generate next simulated 30-min reading"
+                  >
+                    <i class="bi bi-plus-circle"></i> Sim Step
+                  </button>
+                  <a
+                    href="{{ url_for('patients.patient_detail_view', patient_id=p.id) }}"
+                    class="btn btn-primary btn-sm"
+                  >
+                    Details
+                  </a>
+                </td>
+              </tr>
+            {% else %}
+              <tr>
+                <td colspan="9" class="text-center text-muted py-4">
+                  No patients registered yet.
+                </td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+  <!-- Right Column: Recent Alerts & Monitoring Summary -->
+  <div class="col-12 col-xxl-4 d-flex flex-column gap-4">
+    <div class="rpm-card">
+      <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
+        <div>
+          <h2 class="h6 fw-bold mb-0">Recent Early Warning Alerts</h2>
+          <div class="small text-muted">
+            <span id="activeAlertsBadge">{{ summary.active_alerts_count }}</span> active &bull;
+            <span id="suppressedAlertsBadge">{{ summary.suppressed_alerts_count }}</span> duplicates suppressed
+          </div>
+        </div>
+        <a href="{{ url_for('dashboard.alerts_view') }}" class="btn btn-sm btn-outline-secondary">All Alerts</a>
+      </div>
+      <div class="list-group list-group-flush" id="recentAlertsContainer">
+        {% for al in recent_alerts[:6] %}
+          <div class="list-group-item">
+            <div class="d-flex justify-content-between align-items-start gap-2">
+              <div>
+                <span class="badge {% if al.severity == 'High' %}badge-priority-high{% elif al.severity == 'Medium' %}badge-priority-medium{% else %}badge-priority-low{% endif %} me-1">
+                  {{ al.severity|upper }}
+                </span>
+                <a href="{{ url_for('patients.patient_detail_view', patient_id=al.patient_id) }}" class="fw-semibold text-decoration-none">
+                  {{ al.patient_code }}
+                </a>
+                <span class="badge bg-light text-dark border ms-1">{{ al.status }}</span>
+              </div>
+              {% if al.status == 'Active' %}
+                <button
+                  type="button"
+                  class="btn btn-sm btn-outline-success ack-alert-btn"
+                  data-alert-id="{{ al.id }}"
+                >
+                  Acknowledge
+                </button>
+              {% endif %}
+            </div>
+            <div class="small fw-semibold mt-1">{{ al.title }}</div>
+            <div class="small text-muted">{{ al.message }}</div>
+            <div class="text-muted mt-1" style="font-size: 0.72rem;">
+              <i class="bi bi-clock me-1"></i>{{ al.created_at }}
+            </div>
+          </div>
+        {% else %}
+          <div class="p-4 text-center text-muted small">
+            No non-suppressed alerts recorded.
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+
+    <div class="rpm-card p-3">
+      <h2 class="h6 fw-bold mb-2">Monitoring &amp; Prototype Threshold Summary</h2>
+      <div class="row g-2 text-center mb-3">
+        <div class="col-3">
+          <div class="p-2 rounded bg-light">
+            <div class="fw-bold text-danger tabular-nums" id="sum-active">{{ summary.active_alerts_count }}</div>
+            <div class="text-muted" style="font-size: 0.7rem;">Active</div>
+          </div>
+        </div>
+        <div class="col-3">
+          <div class="p-2 rounded bg-light">
+            <div class="fw-bold text-success tabular-nums" id="sum-acked">{{ summary.acknowledged_alerts_count }}</div>
+            <div class="text-muted" style="font-size: 0.7rem;">Acked</div>
+          </div>
+        </div>
+        <div class="col-3">
+          <div class="p-2 rounded bg-light">
+            <div class="fw-bold text-secondary tabular-nums" id="sum-suppressed">{{ summary.suppressed_alerts_count }}</div>
+            <div class="text-muted" style="font-size: 0.7rem;">Suppressed</div>
+          </div>
+        </div>
+        <div class="col-3">
+          <div class="p-2 rounded bg-light">
+            <div class="fw-bold text-primary tabular-nums" id="sum-resolved">{{ summary.resolved_alerts_count }}</div>
+            <div class="text-muted" style="font-size: 0.7rem;">Resolved</div>
+          </div>
+        </div>
+      </div>
+      <div class="small text-muted mb-2">
+        Prototype Normal Bands (Educational Assumptions Only):
+      </div>
+      <div class="row g-1 small">
+        {% for key, meta in thresholds.items() %}
+          <div class="col-6">
+            <span class="fw-semibold">{{ meta.label }}:</span>
+            {{ meta.normal_min }}–{{ meta.normal_max }} {{ meta.unit }}
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+{% endblock %}

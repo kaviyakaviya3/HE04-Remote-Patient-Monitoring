@@ -1,0 +1,157 @@
+{% extends "base.html" %}
+{% block title %}Smart Alerts | HE-04 Remote Patient Monitoring{% endblock %}
+
+{% block content %}
+<div class="d-flex flex-wrap justify-content-between align-items-center gap-3 mb-4">
+  <div>
+    <h1 class="h3 fw-bold mb-1">Smart Alert Management &amp; History</h1>
+    <div class="text-muted small">
+      Active early warnings, cooldown duplicate suppression log, acknowledgements, and recovery resolutions.
+    </div>
+  </div>
+  <a href="{{ url_for('exports.export_alerts_csv') }}" class="btn btn-outline-success btn-sm">
+    <i class="bi bi-download me-1"></i>Export Alerts CSV
+  </a>
+</div>
+
+<!-- Summary Strip -->
+<div class="row g-3 mb-4">
+  <div class="col-6 col-md-3">
+    <div class="rpm-kpi-card">
+      <div class="small text-muted fw-semibold text-uppercase">High Active</div>
+      <div class="rpm-kpi-value text-danger mt-1">{{ high_active|length }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="rpm-kpi-card">
+      <div class="small text-muted fw-semibold text-uppercase">Medium Active</div>
+      <div class="rpm-kpi-value text-warning mt-1">{{ medium_active|length }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="rpm-kpi-card">
+      <div class="small text-muted fw-semibold text-uppercase">Acknowledged</div>
+      <div class="rpm-kpi-value text-success mt-1">{{ summary.acknowledged_alerts_count }}</div>
+    </div>
+  </div>
+  <div class="col-6 col-md-3">
+    <div class="rpm-kpi-card">
+      <div class="small text-muted fw-semibold text-uppercase">Duplicates Suppressed</div>
+      <div class="rpm-kpi-value text-secondary mt-1">{{ summary.suppressed_alerts_count }}</div>
+    </div>
+  </div>
+</div>
+
+<!-- Filters -->
+<div class="rpm-card p-3 mb-4">
+  <form method="GET" action="{{ url_for('dashboard.alerts_view') }}" class="row g-2 align-items-end">
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold">Status</label>
+      <select name="status" class="form-select form-select-sm">
+        <option value="">All Statuses</option>
+        <option value="Active" {% if status_filter == 'Active' %}selected{% endif %}>Active</option>
+        <option value="Acknowledged" {% if status_filter == 'Acknowledged' %}selected{% endif %}>Acknowledged</option>
+        <option value="Suppressed" {% if status_filter == 'Suppressed' %}selected{% endif %}>Suppressed</option>
+        <option value="Resolved" {% if status_filter == 'Resolved' %}selected{% endif %}>Resolved</option>
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold">Severity</label>
+      <select name="severity" class="form-select form-select-sm">
+        <option value="">All Severities</option>
+        <option value="High" {% if severity_filter == 'High' %}selected{% endif %}>High</option>
+        <option value="Medium" {% if severity_filter == 'Medium' %}selected{% endif %}>Medium</option>
+        <option value="Low" {% if severity_filter == 'Low' %}selected{% endif %}>Low</option>
+      </select>
+    </div>
+    <div class="col-md-3">
+      <label class="form-label small fw-semibold">Duplicate Suppression Log</label>
+      <select name="show_suppressed" class="form-select form-select-sm">
+        <option value="1" {% if show_suppressed %}selected{% endif %}>Include Suppressed Duplicates</option>
+        <option value="0" {% if not show_suppressed %}selected{% endif %}>Hide Suppressed Duplicates</option>
+      </select>
+    </div>
+    <div class="col-md-3 d-flex gap-2">
+      <button type="submit" class="btn btn-primary btn-sm w-100">Apply Filter</button>
+      <a href="{{ url_for('dashboard.alerts_view') }}" class="btn btn-outline-secondary btn-sm">Reset</a>
+    </div>
+  </form>
+</div>
+
+<!-- Alerts Table -->
+<div class="rpm-card">
+  <div class="table-responsive">
+    <table class="table table-hover align-middle mb-0">
+      <thead class="table-light small text-uppercase text-muted">
+        <tr>
+          <th>Timestamp</th>
+          <th>Patient</th>
+          <th>Severity</th>
+          <th class="text-end">Score</th>
+          <th>Status</th>
+          <th>Alert Details &amp; Explanation</th>
+          <th class="text-end">Action</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for al in alerts %}
+          <tr class="{% if al.is_suppressed %}table-light text-muted{% endif %}">
+            <td class="small tabular-nums text-nowrap">{{ al.created_at }}</td>
+            <td>
+              <a href="{{ url_for('patients.patient_detail_view', patient_id=al.patient_id) }}" class="fw-semibold text-decoration-none">
+                {{ al.patient_code }}
+              </a>
+              <div class="small text-muted">{{ al.full_name }}</div>
+            </td>
+            <td>
+              <span class="badge {% if al.severity == 'High' %}badge-priority-high{% elif al.severity == 'Medium' %}badge-priority-medium{% else %}badge-priority-low{% endif %}">
+                {{ al.severity|upper }}
+              </span>
+            </td>
+            <td class="text-end fw-semibold tabular-nums">{{ "%.2f"|format(al.risk_score) }}</td>
+            <td>
+              <span class="badge {% if al.status == 'Active' %}bg-danger{% elif al.status == 'Acknowledged' %}bg-success{% elif al.status == 'Resolved' %}bg-primary{% else %}bg-secondary{% endif %}">
+                {{ al.status }}
+              </span>
+            </td>
+            <td class="small">
+              <div class="fw-semibold">{{ al.title }}</div>
+              <div>{{ al.message }}</div>
+              {% if al.suppression_reason %}
+                <div class="text-secondary fst-italic mt-1">
+                  <i class="bi bi-funnel me-1"></i>{{ al.suppression_reason }}
+                </div>
+              {% endif %}
+              {% if al.acknowledged_by %}
+                <div class="text-success mt-1">
+                  <i class="bi bi-check2-circle me-1"></i>Acknowledged by {{ al.acknowledged_by }} at {{ al.acknowledged_at }}
+                </div>
+              {% endif %}
+            </td>
+            <td class="text-end text-nowrap">
+              {% if al.status == 'Active' %}
+                <form method="POST" action="{{ url_for('dashboard.acknowledge_alert_route', alert_id=al.id) }}" class="d-inline">
+                  <input type="hidden" name="acknowledged_by" value="Monitoring Operator" />
+                  <button type="submit" class="btn btn-sm btn-success">
+                    <i class="bi bi-check-lg me-1"></i>Acknowledge
+                  </button>
+                </form>
+              {% else %}
+                <a href="{{ url_for('patients.patient_detail_view', patient_id=al.patient_id) }}" class="btn btn-sm btn-outline-secondary">
+                  View Patient
+                </a>
+              {% endif %}
+            </td>
+          </tr>
+        {% else %}
+          <tr>
+            <td colspan="7" class="text-center text-muted py-4">
+              No alerts match the selected filter.
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

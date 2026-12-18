@@ -1,0 +1,297 @@
+{% extends "base.html" %}
+{% block title %}{{ patient.patient_code }} | Patient Monitor{% endblock %}
+
+{% block content %}
+<!-- Header -->
+<div class="d-flex flex-wrap justify-content-between align-items-start gap-3 mb-4">
+  <div>
+    <div class="d-flex flex-wrap align-items-center gap-2">
+      <h1 class="h3 fw-bold mb-0">{{ patient.full_name }}</h1>
+      <span class="badge badge-simulated">SIMULATED PATIENT</span>
+      <span class="badge bg-light text-dark border">{{ patient.scenario_tag }}</span>
+    </div>
+    <div class="text-muted small mt-1">
+      ID: <strong>{{ patient.patient_code }}</strong> &bull;
+      Age {{ patient.age }} ({{ patient.gender }}) &bull;
+      {{ patient.ward }} / Bed {{ patient.bed_number }} &bull;
+      Readings Logged: <strong id="detailReadingsCount">{{ overview.readings_count }}</strong>
+    </div>
+  </div>
+
+  <div class="d-flex flex-wrap gap-2">
+    <form
+      id="simulateNextForm"
+      method="POST"
+      action="{{ url_for('patients.simulate_next_reading_view', patient_id=patient.id) }}"
+    >
+      <button type="submit" id="simulateNextBtn" class="btn btn-info text-white fw-semibold">
+        <i class="bi bi-broadcast me-1"></i>Simulate Next Reading
+      </button>
+    </form>
+    <a href="{{ url_for('patients.patient_report_view', patient_id=patient.id) }}" class="btn btn-outline-primary">
+      <i class="bi bi-file-text me-1"></i>Monitoring Report
+    </a>
+    <a href="{{ url_for('exports.export_patient_vitals_csv', patient_id=patient.id) }}" class="btn btn-outline-success">
+      <i class="bi bi-download me-1"></i>Export CSV
+    </a>
+  </div>
+</div>
+
+<!-- Top Row: Risk Assessment & Current Vitals -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-5">
+    <div class="rpm-card p-3 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-2">
+        <h2 class="h6 fw-bold mb-0">Explainable Risk Assessment</h2>
+        {% set prio = latest_assessment.priority_level if latest_assessment else 'Low' %}
+        <span
+          id="detailPriorityBadge"
+          class="badge {% if prio == 'High' %}badge-priority-high{% elif prio == 'Medium' %}badge-priority-medium{% else %}badge-priority-low{% endif %}"
+        >
+          {{ prio|upper }} PRIORITY
+        </span>
+      </div>
+
+      {% if latest_assessment %}
+        <div class="d-flex align-items-baseline gap-3 mb-2">
+          <div class="display-6 fw-bold tabular-nums" id="detailRiskScore">
+            {{ "%.2f"|format(latest_assessment.risk_score) }}
+          </div>
+          <div class="small text-muted">
+            Prototype Score (Medium &ge; 4.0, High &ge; 8.0)
+          </div>
+        </div>
+        <div class="mb-2" id="detailPatternBadges">
+          {% for flag in latest_assessment.pattern_flags %}
+            <span class="badge bg-danger bg-opacity-10 text-danger border border-danger-subtle me-1">{{ flag }}</span>
+          {% else %}
+            <span class="badge bg-light text-muted border">No combined warning patterns</span>
+          {% endfor %}
+        </div>
+        <p class="small mb-2" id="detailExplanation">{{ latest_assessment.explanation }}</p>
+        <div class="small text-muted" id="detailAssessedAt">
+          <i class="bi bi-clock me-1"></i>Assessed at: {{ latest_assessment.assessed_at }}
+        </div>
+      {% else %}
+        <p class="text-muted small mb-0">
+          No risk assessments yet. Record a vital reading or click <strong>Simulate Next Reading</strong> to run the Multi-Parameter Risk Engine.
+        </p>
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="rpm-card p-3 h-100">
+      <div class="d-flex justify-content-between align-items-center mb-3">
+        <h2 class="h6 fw-bold mb-0">Latest Vital Signs Snapshot</h2>
+        <span class="small text-muted" id="detailLatestTimestamp">
+          {{ latest_reading.recorded_at if latest_reading else 'No readings recorded' }}
+        </span>
+      </div>
+
+      <div class="row g-2" id="detailVitalChips">
+        {% set breakdown = live_analysis.vital_breakdown if live_analysis else {} %}
+        {% set vital_cards = [
+          ('heart_rate', 'Heart Rate', latest_reading.heart_rate if latest_reading else None, 'bpm'),
+          ('spo2', 'SpO2', latest_reading.spo2 if latest_reading else None, '%'),
+          ('systolic_bp', 'Systolic BP', latest_reading.systolic_bp if latest_reading else None, 'mmHg'),
+          ('diastolic_bp', 'Diastolic BP', latest_reading.diastolic_bp if latest_reading else None, 'mmHg'),
+          ('temperature', 'Temperature', latest_reading.temperature if latest_reading else None, '°C'),
+          ('respiratory_rate', 'Resp. Rate', latest_reading.respiratory_rate if latest_reading else None, 'br/min')
+        ] %}
+        {% for key, label, val, unit in vital_cards %}
+          {% set is_ab = breakdown.get(key, {}).get('is_abnormal', False) %}
+          <div class="col-6 col-md-4">
+            <div class="rpm-vital-chip {% if is_ab %}abnormal{% endif %}">
+              <div class="small text-muted">{{ label }}</div>
+              <div class="fs-5 fw-bold tabular-nums">
+                {% if val is not none %}{{ val }} <span class="fs-6 fw-normal text-muted">{{ unit }}</span>{% else %}--{% endif %}
+              </div>
+              <div class="small text-muted" style="font-size: 0.72rem;">
+                Normal: {{ thresholds[key].normal_min }}–{{ thresholds[key].normal_max }}
+              </div>
+            </div>
+          </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Chart.js 6 Vital & Risk Trend Charts -->
+<div class="rpm-card p-3 mb-4" id="chartsSection" data-patient-id="{{ patient.id }}">
+  <div class="d-flex flex-wrap justify-content-between align-items-center mb-3">
+    <div>
+      <h2 class="h6 fw-bold mb-0">Time-Series Telemetry &amp; Risk Trends (Chart.js)</h2>
+      <div class="small text-muted">
+        Timestamps in UTC &bull; <span class="badge badge-simulated">Simulated Educational Telemetry</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="row g-4">
+    <div class="col-md-6 col-xl-4">
+      <div class="small fw-semibold mb-1">Heart Rate Trend (bpm)</div>
+      <div class="rpm-chart-box"><canvas id="chartHeartRate"></canvas></div>
+    </div>
+    <div class="col-md-6 col-xl-4">
+      <div class="small fw-semibold mb-1">SpO2 Trend (%)</div>
+      <div class="rpm-chart-box"><canvas id="chartSpO2"></canvas></div>
+    </div>
+    <div class="col-md-6 col-xl-4">
+      <div class="small fw-semibold mb-1">Blood Pressure Trend (mmHg)</div>
+      <div class="rpm-chart-box"><canvas id="chartBP"></canvas></div>
+    </div>
+    <div class="col-md-6 col-xl-4">
+      <div class="small fw-semibold mb-1">Body Temperature Trend (°C)</div>
+      <div class="rpm-chart-box"><canvas id="chartTemp"></canvas></div>
+    </div>
+    <div class="col-md-6 col-xl-4">
+      <div class="small fw-semibold mb-1">Respiratory Rate Trend (breaths/min)</div>
+      <div class="rpm-chart-box"><canvas id="chartRR"></canvas></div>
+    </div>
+    <div class="col-md-6 col-xl-4">
+      <div class="small fw-semibold mb-1">Prototype Risk Score Trend</div>
+      <div class="rpm-chart-box"><canvas id="chartRiskScore"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<!-- Manual Vital Entry Form + Patient Alerts -->
+<div class="row g-4 mb-4">
+  <div class="col-lg-5">
+    <div class="rpm-card p-3 h-100">
+      <h2 class="h6 fw-bold mb-3">Record New Simulated Vital Reading</h2>
+      <form method="POST" action="{{ url_for('patients.add_vital_reading_view', patient_id=patient.id) }}" class="row g-2">
+        <div class="col-6">
+          <label class="form-label small fw-semibold">Heart Rate (bpm)</label>
+          <input type="number" step="0.1" name="heart_rate" class="form-control form-control-sm" required value="{{ latest_reading.heart_rate if latest_reading else 76 }}" />
+        </div>
+        <div class="col-6">
+          <label class="form-label small fw-semibold">SpO2 (%)</label>
+          <input type="number" step="0.1" name="spo2" class="form-control form-control-sm" required value="{{ latest_reading.spo2 if latest_reading else 98 }}" />
+        </div>
+        <div class="col-6">
+          <label class="form-label small fw-semibold">Systolic BP (mmHg)</label>
+          <input type="number" step="0.1" name="systolic_bp" class="form-control form-control-sm" required value="{{ latest_reading.systolic_bp if latest_reading else 118 }}" />
+        </div>
+        <div class="col-6">
+          <label class="form-label small fw-semibold">Diastolic BP (mmHg)</label>
+          <input type="number" step="0.1" name="diastolic_bp" class="form-control form-control-sm" required value="{{ latest_reading.diastolic_bp if latest_reading else 76 }}" />
+        </div>
+        <div class="col-6">
+          <label class="form-label small fw-semibold">Temperature (°C)</label>
+          <input type="number" step="0.1" name="temperature" class="form-control form-control-sm" required value="{{ latest_reading.temperature if latest_reading else 36.8 }}" />
+        </div>
+        <div class="col-6">
+          <label class="form-label small fw-semibold">Resp. Rate (/min)</label>
+          <input type="number" step="0.1" name="respiratory_rate" class="form-control form-control-sm" required value="{{ latest_reading.respiratory_rate if latest_reading else 16 }}" />
+        </div>
+        <div class="col-12">
+          <label class="form-label small fw-semibold">Notes (Simulated)</label>
+          <input type="text" name="notes" class="form-control form-control-sm" placeholder="Optional simulated reading note" />
+        </div>
+        <div class="col-12 mt-2">
+          <button type="submit" class="btn btn-primary btn-sm w-100">
+            <i class="bi bi-plus-lg me-1"></i>Submit Reading &amp; Evaluate Risk
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <div class="col-lg-7">
+    <div class="rpm-card p-3 h-100">
+      <h2 class="h6 fw-bold mb-3">Patient Alert History (Active, Acknowledged, Suppressed &amp; Resolved)</h2>
+      <div class="table-responsive" style="max-height: 290px; overflow-y: auto;">
+        <table class="table table-sm align-middle mb-0">
+          <thead class="table-light small">
+            <tr>
+              <th>Time</th>
+              <th>Severity</th>
+              <th>Status</th>
+              <th>Details</th>
+              <th class="text-end">Action</th>
+            </tr>
+          </thead>
+          <tbody id="detailAlertHistoryBody">
+            {% for al in alert_history %}
+              <tr>
+                <td class="small tabular-nums">{{ al.created_at }}</td>
+                <td>
+                  <span class="badge {% if al.severity == 'High' %}badge-priority-high{% elif al.severity == 'Medium' %}badge-priority-medium{% else %}badge-priority-low{% endif %}">
+                    {{ al.severity }}
+                  </span>
+                </td>
+                <td><span class="badge bg-light text-dark border">{{ al.status }}</span></td>
+                <td class="small">
+                  <div class="fw-semibold">{{ al.title }}</div>
+                  <div class="text-muted">{{ al.suppression_reason or al.message }}</div>
+                </td>
+                <td class="text-end">
+                  {% if al.status == 'Active' %}
+                    <form method="POST" action="{{ url_for('dashboard.acknowledge_alert_route', alert_id=al.id) }}">
+                      <button type="submit" class="btn btn-xs btn-sm btn-outline-success">Ack</button>
+                    </form>
+                  {% elif al.acknowledged_by %}
+                    <span class="small text-muted">{{ al.acknowledged_by }}</span>
+                  {% endif %}
+                </td>
+              </tr>
+            {% else %}
+              <tr><td colspan="5" class="text-center text-muted py-3">No alerts logged for this patient.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Vital History Table -->
+<div class="rpm-card">
+  <div class="p-3 border-bottom d-flex justify-content-between align-items-center">
+    <h2 class="h6 fw-bold mb-0">Vital Reading History (Newest First)</h2>
+    <span class="badge badge-simulated">ALL RECORDS LABELED SIMULATED</span>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-sm table-hover align-middle mb-0">
+      <thead class="table-light small">
+        <tr>
+          <th>Timestamp</th>
+          <th class="text-end">HR</th>
+          <th class="text-end">SpO2</th>
+          <th class="text-end">Systolic</th>
+          <th class="text-end">Diastolic</th>
+          <th class="text-end">Temp</th>
+          <th class="text-end">RR</th>
+          <th>Source &amp; Notes</th>
+        </tr>
+      </thead>
+      <tbody id="detailReadingsTableBody">
+        {% for r in readings %}
+          <tr>
+            <td class="small tabular-nums">{{ r.recorded_at }}</td>
+            <td class="text-end tabular-nums">{{ "%.1f"|format(r.heart_rate) }}</td>
+            <td class="text-end tabular-nums">{{ "%.1f"|format(r.spo2) }}%</td>
+            <td class="text-end tabular-nums">{{ "%.1f"|format(r.systolic_bp) }}</td>
+            <td class="text-end tabular-nums">{{ "%.1f"|format(r.diastolic_bp) }}</td>
+            <td class="text-end tabular-nums">{{ "%.2f"|format(r.temperature) }}°C</td>
+            <td class="text-end tabular-nums">{{ "%.1f"|format(r.respiratory_rate) }}</td>
+            <td class="small text-muted">
+              <span class="badge bg-light text-dark border">{{ r.data_source }}</span>
+              {{ r.notes }}
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="8" class="text-center text-muted py-3">No vital readings logged yet.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_scripts %}
+<script src="{{ url_for('static', filename='js/charts.js') }}"></script>
+{% endblock %}

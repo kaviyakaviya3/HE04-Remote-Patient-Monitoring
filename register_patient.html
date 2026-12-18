@@ -1,0 +1,104 @@
+{% extends "base.html" %}
+{% block title %}Register Patient | HE-04 Remote Patient Monitoring{% endblock %}
+
+{% block content %}
+<div class="row justify-content-center">
+  <div class="col-lg-8">
+    <div class="d-flex justify-content-between align-items-center mb-3">
+      <div>
+        <h1 class="h3 fw-bold mb-1">Register Simulated Patient</h1>
+        <div class="text-muted small">Use fictional identities only — this educational prototype is not for real patient records.</div>
+      </div>
+      <a href="{{ url_for('patients.list_patients_view') }}" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-arrow-left me-1"></i>Back to Patients
+      </a>
+    </div>
+
+    <div class="rpm-card p-4">
+      <form method="POST" action="{{ url_for('patients.register_patient_view') }}" class="row g-3">
+        <div class="col-md-6">
+          <label class="form-label fw-semibold">Unique Patient Code <span class="text-danger">*</span></label>
+          <input
+            type="text"
+            name="patient_code"
+            class="form-control"
+            required
+            value="{{ form_data.patient_code if form_data else '' }}"
+            placeholder="e.g. SIM-PAT-013"
+          />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-semibold">Fictional Patient Name <span class="text-danger">*</span></label>
+          <input
+            type="text"
+            name="full_name"
+            class="form-control"
+            required
+            value="{{ form_data.full_name if form_data else '' }}"
+            placeholder="e.g. Sim-Patient 13 (Demo)"
+          />
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Age (0–120) <span class="text-danger">*</span></label>
+          <input
+            type="number"
+            name="age"
+            min="0"
+            max="120"
+            class="form-control"
+            required
+            value="{{ form_data.age if form_data else '45' }}"
+          />
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Gender</label>
+          <select name="gender" class="form-select">
+            <option value="Male">Male</option>
+            <option value="Female">Female</option>
+            <option value="Other" selected>Other</option>
+          </select>
+        </div>
+        <div class="col-md-4">
+          <label class="form-label fw-semibold">Simulation Scenario Tag</label>
+          <select name="scenario_tag" class="form-select">
+            <option value="manual_entry">Manual Entry</option>
+            <option value="normal">Normal Baseline</option>
+            <option value="temporary_variation">Temporary Variation</option>
+            <option value="gradual_deterioration">Gradual Deterioration</option>
+            <option value="multi_abnormal">Multiple Abnormal</option>
+            <option value="recovery">Recovery Trend</option>
+          </select>
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-semibold">Simulated Ward</label>
+          <input
+            type="text"
+            name="ward"
+            class="form-control"
+            value="{{ form_data.ward if form_data else 'Sim-Ward-A' }}"
+          />
+        </div>
+        <div class="col-md-6">
+          <label class="form-label fw-semibold">Bed Number</label>
+          <input
+            type="text"
+            name="bed_number"
+            class="form-control"
+            value="{{ form_data.bed_number if form_data else 'A-105' }}"
+          />
+        </div>
+        <div class="col-12">
+          <label class="form-label fw-semibold">Notes (Educational / Simulated)</label>
+          <textarea name="notes" rows="2" class="form-control" placeholder="Optional simulated monitoring context...">{{ form_data.notes if form_data else '' }}</textarea>
+        </div>
+        <div class="col-12 d-flex justify-content-end gap-2 mt-3">
+          <a href="{{ url_for('patients.list_patients_view') }}" class="btn btn-outline-secondary">Cancel</a>
+          <button type="submit" class="btn btn-primary">
+            <i class="bi bi-check-lg me-1"></i>Register Simulated Patient
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}

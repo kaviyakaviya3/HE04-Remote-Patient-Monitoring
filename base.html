@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>{% block title %}HE-04 Remote Patient Monitoring{% endblock %}</title>
+  <link
+    rel="icon"
+    type="image/svg+xml"
+    href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='%230ea5e9'%3E%3Cpath d='M6 2a.5.5 0 0 1 .47.33L10 12.036l1.53-4.208A.5.5 0 0 1 12 7.5h3.5a.5.5 0 0 1 0 1h-3.15l-1.88 5.17a.5.5 0 0 1-.94 0L6 3.964 4.47 8.171A.5.5 0 0 1 4 8.5H.5a.5.5 0 0 1 0-1h3.15l1.88-5.17A.5.5 0 0 1 6 2Z'/%3E%3C/svg%3E"
+  />
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css"
+    rel="stylesheet"
+    crossorigin="anonymous"
+  />
+  <link
+    href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css"
+    rel="stylesheet"
+    crossorigin="anonymous"
+  />
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}" />
+  {% block extra_head %}{% endblock %}
+</head>
+<body>
+  <div class="rpm-layout">
+    <!-- Desktop Sidebar -->
+    <aside class="rpm-sidebar no-print">
+      <div class="rpm-brand">
+        <div class="d-flex align-items-center gap-2">
+          <i class="bi bi-activity fs-4 text-info"></i>
+          <div>
+            <div class="rpm-brand-title">HE-04 Telemetry</div>
+            <div class="small text-secondary">Early Warning Prototype</div>
+          </div>
+        </div>
+      </div>
+
+      <nav class="py-3 flex-grow-1">
+        <a
+          href="{{ url_for('dashboard.index') }}"
+          class="rpm-nav-link {% if request.endpoint == 'dashboard.index' %}active{% endif %}"
+        >
+          <span><i class="bi bi-speedometer2 me-2"></i>Dashboard</span>
+          {% if nav_summary.high_priority_count > 0 %}
+            <span class="badge bg-danger rounded-pill">{{ nav_summary.high_priority_count }}</span>
+          {% endif %}
+        </a>
+        <a
+          href="{{ url_for('patients.list_patients_view') }}"
+          class="rpm-nav-link {% if request.endpoint in ('patients.list_patients_view', 'patients.patient_detail_view', 'patients.patient_report_view') %}active{% endif %}"
+        >
+          <span><i class="bi bi-people me-2"></i>Patients</span>
+          <span class="badge bg-secondary rounded-pill">{{ nav_summary.total_patients }}</span>
+        </a>
+        <a
+          href="{{ url_for('patients.register_patient_view') }}"
+          class="rpm-nav-link {% if request.endpoint == 'patients.register_patient_view' %}active{% endif %}"
+        >
+          <span><i class="bi bi-person-plus me-2"></i>Register Patient</span>
+        </a>
+        <a
+          href="{{ url_for('dashboard.alerts_view') }}"
+          class="rpm-nav-link {% if request.endpoint == 'dashboard.alerts_view' %}active{% endif %}"
+        >
+          <span><i class="bi bi-bell-fill me-2"></i>Smart Alerts</span>
+          {% if nav_summary.active_alerts_count > 0 %}
+            <span class="badge bg-warning text-dark rounded-pill">{{ nav_summary.active_alerts_count }}</span>
+          {% endif %}
+        </a>
+        <a
+          href="{{ url_for('dashboard.reports_view') }}"
+          class="rpm-nav-link {% if request.endpoint == 'dashboard.reports_view' %}active{% endif %}"
+        >
+          <span><i class="bi bi-file-earmark-bar-graph me-2"></i>Reports &amp; CSV</span>
+        </a>
+      </nav>
+
+      <div class="p-3 border-top border-secondary border-opacity-25">
+        <form action="{{ url_for('dashboard.seed_demo_route') }}" method="POST" class="d-grid gap-2">
+          <input type="hidden" name="reset" value="1" />
+          <button type="submit" class="btn btn-sm btn-outline-info">
+            <i class="bi bi-arrow-repeat me-1"></i>Reset Simulated Cohort
+          </button>
+        </form>
+        <div class="mt-2 small text-secondary" style="font-size: 0.72rem;">
+          Simulated Educational Data Only. Not clinically validated.
+        </div>
+      </div>
+    </aside>
+
+    <!-- Main Workspace -->
+    <div class="rpm-main">
+      <!-- Mobile Navbar -->
+      <nav class="navbar navbar-dark bg-dark d-lg-none no-print px-3">
+        <a class="navbar-brand fw-semibold" href="{{ url_for('dashboard.index') }}">
+          <i class="bi bi-activity text-info me-1"></i> HE-04 Telemetry
+        </a>
+        <button
+          class="navbar-toggler"
+          type="button"
+          data-bs-toggle="offcanvas"
+          data-bs-target="#mobileNavDrawer"
+          aria-label="Toggle navigation"
+        >
+          <span class="navbar-toggler-icon"></span>
+        </button>
+      </nav>
+
+      <div class="offcanvas offcanvas-start bg-dark text-white" tabindex="-1" id="mobileNavDrawer">
+        <div class="offcanvas-header">
+          <h5 class="offcanvas-title">HE-04 Telemetry</h5>
+          <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas"></button>
+        </div>
+        <div class="offcanvas-body d-flex flex-column gap-2">
+          <a href="{{ url_for('dashboard.index') }}" class="btn btn-outline-light text-start">Dashboard</a>
+          <a href="{{ url_for('patients.list_patients_view') }}" class="btn btn-outline-light text-start">Patients ({{ nav_summary.total_patients }})</a>
+          <a href="{{ url_for('patients.register_patient_view') }}" class="btn btn-outline-light text-start">Register Patient</a>
+          <a href="{{ url_for('dashboard.alerts_view') }}" class="btn btn-outline-light text-start">Smart Alerts ({{ nav_summary.active_alerts_count }})</a>
+          <a href="{{ url_for('dashboard.reports_view') }}" class="btn btn-outline-light text-start">Reports &amp; CSV</a>
+        </div>
+      </div>
+
+      <!-- Persistent Safety Banner -->
+      <div class="rpm-safety-bar d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div>
+          <i class="bi bi-shield-exclamation me-1"></i>
+          <strong>Educational Prototype Notice:</strong> {{ safety_disclaimer }}
+        </div>
+        <span class="badge badge-simulated">SIMULATED TELEMETRY MODE</span>
+      </div>
+
+      <main class="container-fluid p-3 p-md-4 flex-grow-1">
+        {% with messages = get_flashed_messages(with_categories=true) %}
+          {% if messages %}
+            <div class="mb-3 no-print">
+              {% for category, message in messages %}
+                <div class="alert alert-{{ category }} alert-dismissible fade show shadow-sm" role="alert">
+                  {{ message }}
+                  <button type="button" class="btn-close" data-bs-dismiss="alert" aria-label="Close"></button>
+                </div>
+              {% endfor %}
+            </div>
+          {% endif %}
+        {% endwith %}
+
+        {% block content %}{% endblock %}
+      </main>
+
+      <footer class="px-4 py-2 border-top bg-white small text-muted d-flex flex-wrap justify-content-between gap-2 no-print">
+        <span>HE-04 Remote Patient Monitoring &amp; Early Warning System (ECE Prototype)</span>
+        <span>Decision support only — not a medical diagnosis or treatment tool</span>
+      </footer>
+    </div>
+  </div>
+
+  <script
+    src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"
+    crossorigin="anonymous"
+  ></script>
+  <script
+    src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"
+    crossorigin="anonymous"
+  ></script>
+  {% block extra_scripts %}{% endblock %}
+</body>
+</html>
